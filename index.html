@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Офис агентов Claude</title>
+<style>
+:root{--bg:#0c1016;--win:#131923;--panel:#10151d;--tx:#e7eaf0;--tx2:#a3acbb;--tx3:#8a93a6;--bd:rgba(255,255,255,.07);--bd2:rgba(255,255,255,.14);
+--think:#a99cff;--work:#3ddc97;--done:#9be15d;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:20px 16px}
+.win{width:min(1320px,100%);background:var(--win);border:1px solid var(--bd2);border-radius:14px;overflow:hidden}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--bd)}
+.dots{display:flex;gap:6px}.dots span{width:11px;height:11px;border-radius:50%}
+.title{font-weight:500;font-size:14px}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--tx3)}
+.pulse.on{background:var(--work);animation:pl 1.4s ease-in-out infinite}
+@keyframes pl{50%{opacity:.3}}
+.btn{background:transparent;border:1px solid var(--bd2);color:var(--tx2);border-radius:7px;padding:3px 11px;font:12px system-ui,"Segoe UI",sans-serif;cursor:pointer}
+.btn:hover{color:var(--tx);border-color:rgba(255,255,255,.25)}
+.btn.on{background:rgba(169,156,255,.12);color:var(--think);border-color:rgba(169,156,255,.45)}
+.stats{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid var(--bd);flex-wrap:wrap;align-items:stretch}
+.stat{background:rgba(255,255,255,.04);border-radius:9px;padding:6px 13px;min-width:120px}
+.stat small{display:block;font-size:12px;color:var(--tx2)}.stat b{font-weight:500;font-size:20px;font-variant-numeric:tabular-nums}
+.stat.hot b{color:var(--work)}
+#demoBadge{display:none;align-self:center;margin-left:auto;font-size:12px;color:var(--think);background:rgba(169,156,255,.1);border:1px solid rgba(169,156,255,.3);border-radius:7px;padding:4px 10px}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 290px}
+.scene{position:relative;padding:12px}
+canvas{display:block;width:100%;border-radius:10px;cursor:default}
+#tip{position:absolute;pointer-events:none;background:#0a0e14;border:1px solid var(--bd2);border-radius:9px;padding:7px 10px;font-size:12px;line-height:1.45;color:var(--tx2);max-width:280px;opacity:0;transition:opacity .12s;z-index:2}
+#tip b{color:var(--tx);font-weight:500;font-family:var(--mono)}
+.side{border-left:1px solid var(--bd);background:var(--panel);padding:12px 14px;display:flex;flex-direction:column;min-height:0}
+.side h3{font-size:12px;font-weight:500;color:var(--tx2);margin:0 0 8px}
+#feed{flex:1;overflow:hidden;max-height:640px}
+.fl{font-family:var(--mono);font-size:11.5px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx3)}
+.fl.new{animation:fi .5s}.fl .a{color:var(--tx2)}.fl.live .a{color:var(--work)}.fl .t{color:var(--tx)}
+@keyframes fi{from{opacity:0;transform:translateY(-6px)}}
+.empty{font-size:12px;color:var(--tx3)}
+.legend{display:flex;gap:16px;padding:10px 16px 12px;flex-wrap:wrap;font-size:12px;color:var(--tx2);border-top:1px solid var(--bd)}
+.legend span{display:flex;align-items:center;gap:6px}.legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.scene{min-width:0}canvas{max-width:100%}
+.btn{min-height:32px}
+:focus-visible{outline:2px solid #8fb3ff;outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.pulse.on,.fl.new{animation:none}}
+@media (max-width:900px){.body{grid-template-columns:minmax(0,1fr)}.side{border-left:none;border-top:1px solid var(--bd)}}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar">
+    <div class="dots"><span style="background:#E24B4A"></span><span style="background:#EF9F27"></span><span style="background:#639922"></span></div>
+    <span class="title">Офис агентов Claude</span>
+    <span style="flex:1"></span>
+    <span class="pulse" id="pulse"></span>
+    <span id="clock" style="font-size:12px;color:var(--tx2);font-family:var(--mono)">подключаюсь…</span>
+    <button class="btn" id="demoBtn" aria-pressed="false" title="Включить придуманную активность, чтобы посмотреть анимацию">Демо</button>
+  </div>
+  <div class="stats">
+    <div class="stat" id="liveBox"><small>Работают сейчас</small><b id="sLive">–</b></div>
+    <div class="stat"><small>Запусков сегодня</small><b id="sToday">–</b></div>
+    <div class="stat"><small>Запусков всего</small><b id="sTotal">–</b></div>
+    <div class="stat"><small>Агентов в офисе</small><b id="sInst">–</b></div>
+    <div class="stat"><small>Активных сессий Claude</small><b id="sMain">–</b></div>
+    <span id="demoBadge">Демо: активность придумана, реальные данные на паузе</span>
+  </div>
+  <div class="body">
+    <div class="scene" id="scene"><div id="restHint" style="visibility:hidden;font-size:12px;color:var(--tx2);margin:0 0 8px 2px">Сейчас все отдыхают: пьют кофе, болтают и дремлют. Когда Claude запустит агента, его робот побежит к своему столу.</div><canvas id="cv" role="img" aria-label="Офис агентов загружается"></canvas><div id="tip" aria-hidden="true"></div>
+      <div class="sr-only"><h2>Список агентов и что они делают</h2><ul id="srList"></ul></div>
+      <div class="sr-only" role="status" aria-live="polite" id="srLive"></div></div>
+    <div class="side">
+      <h3 id="feedTitle">Что они делали на самом деле</h3>
+      <div id="feed" aria-live="off"><div class="empty">Пока нет вызовов инструментов.</div></div>
+    </div>
+  </div>
+  <div class="legend">
+    <span><i style="background:#55607a"></i>гуляет по лаунжу</span>
+    <span><i style="background:var(--think)"></i>думает за столом</span>
+    <span><i style="background:var(--work)"></i>работает с инструментом</span>
+    <span><i style="background:var(--done)"></i>закончил задачу</span>
+    <span style="margin-left:auto;color:var(--tx3)">Наведи на робота, чтобы узнать, кто это</span>
+  </div>
+</div>
+<script>
+const ORDER=['Встроенные','Ревью и анализ','Сборка и починка','Архитектура и планы','Код и тесты','Операции и контент','Дизайн · impeccable'];
+const GC={'Встроенные':'#cfd6e1','Ревью и анализ':'#8fb3ff','Сборка и починка':'#ffb46b','Архитектура и планы':'#6fdcc0','Код и тесты':'#ff93aa','Операции и контент':'#f2d16b','Дизайн · impeccable':'#c39bff'};
+const SC={thinking:'#a99cff',working:'#3ddc97',done:'#9be15d',idle:'#55607a'};
+const DEMO_TOOLS={'Ревью и анализ':['Read','Grep','Glob'],'Сборка и починка':['Bash','Edit','Read'],'Архитектура и планы':['Read','Glob','Write'],'Код и тесты':['Edit','Bash','Write'],'Операции и контент':['WebSearch','Write','Grep'],'Дизайн · impeccable':['Read','Edit','Bash'],'Встроенные':['WebFetch','Read','Grep']};
+const FILES=['src/index.ts','app/page.tsx','lib/utils.py','main.go','src/lib.rs','api/routes.py','README.md','e2e.spec.ts','schema.sql','styles.css','DESIGN.md','package.json'];
+const CMDS=['npm test','cargo build','go vet ./...','pytest -q','tsc --noEmit','gradle build'];
+const W=960,CELL=36,PAD=10,HEAD=22,M=16,GAP=16,LOUNGE_H=230;
+let H=600;
+const cv=document.getElementById('cv'),tip=document.getElementById('tip'),scene=document.getElementById('scene');
+let ctx=cv.getContext('2d');
+const DPR=Math.min(1.5,window.devicePixelRatio||1); // выше 1.5 разница не видна, а нагрузка растёт
+const RM=matchMedia('(prefers-reduced-motion: reduce)'); // в Windows: «Эффекты анимации» выключены
+let botList=[],feedTs=new Map();
+let scale=1,zones=[],bots=new Map(),lounge={y0:0,y1:0},data=null,agentMap=new Map(),demo=false,demoState=new Map(),demoFeed=[],hover=null,sig='';
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const short=id=>id.replace(/^ecc:/,'').replace(/^impeccable-/,'');
+function ago(iso){if(!iso)return'никогда';const s=(Date.now()-Date.parse(iso))/1000;if(s<60)return Math.round(s)+' с назад';if(s<3600)return Math.round(s/60)+' мин назад';if(s<86400)return Math.round(s/3600)+' ч назад';return Math.round(s/86400)+' дн назад';}
+
+/* ---------- раскладка офиса ---------- */
+function layout(agents){
+  const groups={};agents.forEach(a=>(groups[a.group]=groups[a.group]||[]).push(a));
+  const names=ORDER.filter(g=>groups[g]).concat(Object.keys(groups).filter(g=>!ORDER.includes(g)));
+  const zs=names.map(g=>{const list=groups[g].sort((a,b)=>a.id.localeCompare(b.id));const n=list.length;const cols=Math.min(n,Math.ceil(Math.sqrt(n*2)));const rows=Math.ceil(n/cols);
+    return{g,list,cols,rows,w:cols*CELL+PAD*2,h:rows*CELL+PAD*2+HEAD,color:GC[g]||'#cfd6e1'};});
+  const rows=[[]];let used=M;
+  zs.forEach(z=>{const r=rows[rows.length-1];if(r.length&&used+z.w>W-M){rows.push([]);used=M;}rows[rows.length-1].push(z);used+=z.w+GAP;});
+  const place=(row,y,side)=>{const tw=row.reduce((s,z)=>s+z.w,0)+GAP*(row.length-1);let x=(W-tw)/2;const mh=Math.max(...row.map(z=>z.h));
+    row.forEach(z=>{z.x=x;z.side=side;z.y=side==='top'?y+mh-z.h:y;x+=z.w+GAP;});return mh;};
+  let y=M;const bottom=rows.length>1?rows.pop():null;
+  rows.forEach(r=>{y+=place(r,y,'top')+GAP;});
+  lounge={y0:y,y1:y+LOUNGE_H};y=lounge.y1+GAP;
+  if(bottom)y+=place(bottom,y,'bottom');
+  H=y+M;zones=zs;
+  const old=bots;bots=new Map();
+  zs.forEach(z=>z.list.forEach((a,i)=>{
+    const c=i%z.cols,r=Math.floor(i/z.cols),cx=z.x+PAD+c*CELL,cy=z.y+HEAD+PAD+r*CELL;
+    const desk={cx,cy,seatX:cx+18,seatY:cy+35,doorY:z.side==='top'?lounge.y0+14:lounge.y1-8};
+    const prev=old.get(a.id);
+    const b=prev||{id:a.id,x:0,y:0,path:[],speed:20,pause:rnd(0,4),phase:rnd(0,6),seed:rnd(0,10),state:'idle',atDesk:false,goingDesk:false,celebrate:0,dir:1};
+    b.a=a;b.desk=desk;b.zone=z;b.color=z.color;
+    if(!prev){const p=loungePoint();b.x=p.x;b.y=p.y;}
+    else if(b.atDesk){b.x=desk.seatX;b.y=desk.seatY;}
+    bots.set(a.id,b);
+  }));
+  botList=[...bots.values()];
+  resize();
+}
+function loungePoint(){return{x:rnd(M+24,W-M-24),y:rnd(lounge.y0+26,lounge.y1-10)};}
+function nearDoor(b){return{x:Math.max(M+20,Math.min(W-M-20,b.desk.seatX+rnd(-40,40))),y:b.zone.side==='top'?rnd(lounge.y0+26,lounge.y0+70):rnd(lounge.y1-60,lounge.y1-10)};}
+function inLounge(b){return b.y>=lounge.y0&&b.y<=lounge.y1+4;}
+
+/* ---------- поведение ---------- */
+// Чем заняты свободные роботы: гуляют, пьют кофе, сидят на диване, болтают, дремлют
+const COFFEE=()=>({x:W-M-45+rnd(-12,12),y:lounge.y0+96+rnd(0,10)});
+const SOFA=()=>({x:M+52+rnd(0,66),y:lounge.y1-28});
+const ACT_TIME={coffee:[3,5],sofa:[5,10],chat:[4,7],walk:[.5,2.5]};
+function actTime(b){const r=ACT_TIME[b.act]||ACT_TIME.walk;return rnd(r[0],r[1]);}
+function freeIdle(o){return o.state==='idle'&&!o.atDesk&&!o.goingDesk&&o.celebrate<=0&&o.act!=='chat';}
+function pickActivity(b){
+  const r=Math.random();b.act='walk';b.speed=rnd(28,48);
+  if(r<.07){b.act='coffee';b.path=[COFFEE()];return;}
+  if(r<.17){b.act='sofa';b.path=[SOFA()];return;}
+  if(r<.32){const p=botList.find(o=>o!==b&&freeIdle(o)&&!o.path.length&&Math.hypot(o.x-b.x,o.y-b.y)<220);
+    if(p){p.act='chat';p.path=[];p.pause=rnd(5,7);p.dir=b.x>p.x?1:-1;b.act='chat';b.chatWith=p;b.path=[{x:p.x+(b.x>p.x?15:-15),y:p.y+1}];return;}}
+  if(r<.40&&!(b.a&&b.a.runs)){b.act='sleep';b.pause=rnd(6,10);return;}
+  b.path=[Math.random()<.3?nearDoor(b):loungePoint()];
+}
+function goDesk(b){b.act='walk';b.goingDesk=true;b.atDesk=false;b.speed=rnd(85,105);const d=b.desk;
+  b.path=inLounge(b)?[{x:d.seatX,y:d.doorY},{x:d.seatX,y:d.seatY}]:[{x:d.seatX,y:d.seatY}];}
+function leaveDesk(b){const d=b.desk;b.act='walk';b.goingDesk=false;b.atDesk=false;b.speed=rnd(30,45);
+  b.path=(inLounge(b)?[]:[{x:d.seatX,y:d.doorY}]).concat([Math.random()<.5?nearDoor(b):loungePoint()]);b.pause=rnd(1,3);}
+function stateOf(id){if(demo)return(demoState.get(id)||{}).state||'idle';const a=agentMap.get(id);return a?a.state:'idle';}
+function update(dt){
+  const rm=RM.matches;
+  for(const z of zones)z.busy=0;
+  for(const b of botList){
+    const s=stateOf(b.id);
+    if(s==='working'||s==='thinking')b.zone.busy++;
+    if(s!==b.state){const prev=b.state;b.state=s;
+      if(s==='working'||s==='thinking'){b.celebrateOnArrive=false;if(!b.atDesk&&!b.goingDesk)goDesk(b);}
+      else if(s==='done'){if(b.atDesk)b.celebrate=2.6;
+        // короткий запуск проскочил между опросами: всё равно добегаем до стола и празднуем
+        else{b.celebrateOnArrive=true;if(!b.goingDesk)goDesk(b);}}
+      else if(b.atDesk||b.goingDesk)leaveDesk(b);}
+    if(b.celebrate>0){b.celebrate-=dt;if(b.celebrate<=0&&b.state!=='working'&&b.state!=='thinking')leaveDesk(b);}
+    // при «меньше движения» роботы не бегают, а сразу оказываются на месте и не гуляют
+    if(b.path.length){const t=b.path[0],dx=t.x-b.x,dy=t.y-b.y,dist=Math.hypot(dx,dy),step=rm?Infinity:b.speed*dt;
+      if(Math.abs(dx)>.5)b.dir=dx>0?1:-1;
+      if(dist<=step){b.x=t.x;b.y=t.y;b.path.shift();if(!b.path.length){if(b.goingDesk){b.goingDesk=false;b.atDesk=true;
+        if(b.celebrateOnArrive){b.celebrateOnArrive=false;if(b.state==='done')b.celebrate=2.6;else if(b.state==='idle')leaveDesk(b);}}else{b.pause=actTime(b);if(b.act==='chat'&&b.chatWith){b.dir=b.chatWith.x>b.x?1:-1;b.chatWith=null;}}}}
+      else{b.x+=dx/dist*step;b.y+=dy/dist*step;}
+      b.phase+=dt*(b.speed>60?18:9);}
+    else if(!rm&&!b.atDesk&&!b.goingDesk&&b.celebrate<=0){b.pause-=dt;if(b.pause<=0)pickActivity(b);}
+  }
+}
+
+/* ---------- рисование ---------- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+const PLANTS=()=>[[M+18,lounge.y0+34],[W-M-20,lounge.y1-22],[W/2+200,lounge.y1-26]];
+// Неподвижный фон (пол, комнаты, мебель, столы) рисуется один раз в отдельный холст
+const bgCv=document.createElement('canvas');let staticReady=false;
+function buildStatic(){
+  bgCv.width=cv.width;bgCv.height=cv.height;
+  const real=ctx;ctx=bgCv.getContext('2d');
+  ctx.setTransform(scale*DPR,0,0,scale*DPR,0,0);
+  ctx.fillStyle='#0f141c';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,255,255,.025)';
+  for(let x=12;x<W;x+=24)for(let y=12;y<H;y+=24)ctx.fillRect(x,y,1.5,1.5);
+  // лаунж
+  rr(M,lounge.y0,W-2*M,LOUNGE_H,14);ctx.fillStyle='#141b26';ctx.fill();
+  rr(W/2-170,lounge.y0+60,340,110,40);ctx.fillStyle='#18212f';ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.04)';ctx.lineWidth=1;rr(W/2-160,lounge.y0+70,320,90,34);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.18)';ctx.font='500 11px system-ui,"Segoe UI",sans-serif';ctx.textAlign='left';
+  ctx.fillText('лаунж',M+12,lounge.y0+18);
+  // диван
+  const sx=M+40,sy=lounge.y1-52;rr(sx,sy,90,26,8);ctx.fillStyle='#2b3650';ctx.fill();rr(sx+4,sy-8,82,12,6);ctx.fillStyle='#34415f';ctx.fill();
+  // кофемашина
+  const kx=W-M-60,ky=lounge.y0+40;rr(kx,ky,30,38,5);ctx.fillStyle='#2a3142';ctx.fill();
+  rr(kx+10,ky+24,10,8,2);ctx.fillStyle='#d9dee8';ctx.fill();
+  PLANTS().forEach(([px,py])=>{rr(px-7,py,14,12,3);ctx.fillStyle='#3a2f2a';ctx.fill();});
+  // комнаты (место справа под счётчик занятых оставлено заранее)
+  zones.forEach(z=>{rr(z.x,z.y,z.w,z.h,12);ctx.fillStyle='#161d29';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.07)';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle=z.color;ctx.beginPath();ctx.arc(z.x+14,z.y+13,3.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(231,234,240,.78)';ctx.font='500 11px system-ui,"Segoe UI",sans-serif';ctx.textAlign='left';
+    const maxW=z.w-23-32;let label=z.g+' · '+z.list.length;
+    if(ctx.measureText(label).width>maxW){while(label.length>3&&ctx.measureText(label+'…').width>maxW)label=label.slice(0,-1);label+='…';}
+    ctx.fillText(label,z.x+23,z.y+17);
+    const doorX=z.x+z.w/2-16,doorY=z.side==='top'?z.y+z.h-2:z.y-1;ctx.fillStyle='#0f141c';ctx.fillRect(doorX,doorY,32,3);});
+  botList.forEach(b=>{const{cx,cy}=b.desk;
+    rr(cx+3,cy+13,30,6,2);ctx.fillStyle='#2a3344';ctx.fill();
+    ctx.fillStyle='#232b3a';ctx.fillRect(cx+16,cy+11,4,3);
+    rr(cx+8,cy+1,20,12,2);ctx.fillStyle='#2f394c';ctx.fill();});
+  ctx=real;staticReady=true;
+}
+// Живые детали фона: огонёк и пар кофемашины, листья, счётчики занятых в комнатах
+function drawLive(t){
+  const rm=RM.matches;
+  const kx=W-M-60,ky=lounge.y0+40;rr(kx+6,ky+6,18,8,2);ctx.fillStyle=(rm||Math.sin(t*2)>0)?'#ffb46b':'#8a5a2e';ctx.fill();
+  if(!rm){ctx.fillStyle='rgba(255,255,255,.12)';for(let i=0;i<3;i++){const yy=ky-4-((t*14+i*7)%16);ctx.fillRect(kx+13+Math.sin(t*3+i)*2,yy,2,3);}}
+  ctx.fillStyle='#3f8f5f';
+  PLANTS().forEach(([px,py],i)=>{for(let k=0;k<5;k++){const a=-Math.PI/2+(k-2)*.5+(rm?0:Math.sin(t*1.3+i+k)*.06);ctx.beginPath();ctx.ellipse(px+Math.cos(a)*7,py-2+Math.sin(a)*8,3,7,a+Math.PI/2,0,Math.PI*2);ctx.fill();}});
+  ctx.font='500 11px system-ui,"Segoe UI",sans-serif';
+  zones.forEach(z=>{const busy=z.busy||0;if(!busy)return;const bx=z.x+z.w-22;rr(bx-8,z.y+6,24,14,7);ctx.fillStyle='rgba(61,220,151,.16)';ctx.fill();
+    ctx.fillStyle='#3ddc97';ctx.textAlign='center';ctx.fillText(busy,bx+4,z.y+17);ctx.textAlign='left';});
+}
+function drawDesk(b,t){
+  const{cx,cy}=b.desk,s=b.atDesk?b.state:'idle',on=b.atDesk&&(s==='working'||s==='thinking'||b.celebrate>0);
+  if(!on&&b.celebrate<=0)return; // выключенный монитор уже нарисован в фоне
+  let scr='#0c1118';
+  if(on&&s==='working')scr='#0d2a20';else if(on&&s==='thinking')scr=RM.matches?'rgba(169,156,255,.3)':`rgba(169,156,255,${.18+.14*Math.sin(t*4+b.seed)})`;else if(b.celebrate>0)scr='#1d3312';
+  rr(cx+9.5,cy+2.5,17,9,1.5);ctx.fillStyle=scr;ctx.fill();
+  if(on&&s==='working'){ctx.fillStyle='#3ddc97';for(let i=0;i<3;i++){const w=4+((Math.floor(t*6+b.seed*3+i*2.3))%9);ctx.fillRect(cx+11,cy+4+i*2.6,w,1.2);}}
+  if(b.celebrate>0){ctx.strokeStyle='#9be15d';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(cx+14,cy+7);ctx.lineTo(cx+17,cy+10);ctx.lineTo(cx+22,cy+4);ctx.stroke();}
+}
+function drawBot(b,t){
+  const moving=b.path.length>0,sitting=b.atDesk&&!moving,st=b.state,rm=RM.matches;
+  const onSofa=b.act==='sofa'&&!moving&&!b.atDesk,asleep=b.act==='sleep'&&!moving;
+  let bob=moving&&!rm?-Math.abs(Math.sin(b.phase))*(b.speed>60?3:1.4):0;
+  if(b.celebrate>0&&!rm)bob=-Math.abs(Math.sin(t*9))*7;
+  const dim=!b.a.runs&&st==='idle'&&!demo;
+  ctx.save();ctx.globalAlpha=dim?.72:1;
+  ctx.fillStyle='rgba(0,0,0,.32)';ctx.beginPath();ctx.ellipse(b.x,b.y+1,7,2.2,0,0,Math.PI*2);ctx.fill();
+  if(hover===b){ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(b.x,b.y+1,11,4,0,0,Math.PI*2);ctx.stroke();}
+  ctx.translate(b.x,b.y+bob+(sitting?5:onSofa?4:0));
+  const l=moving&&!rm?Math.sin(b.phase)*2.6:0;
+  if(!sitting&&!onSofa){ctx.fillStyle='#283041';ctx.fillRect(-4.5,-5-Math.max(0,l),3,5+Math.max(0,l));ctx.fillRect(1.5,-5-Math.max(0,-l),3,5+Math.max(0,-l));}
+  const col=b.color;
+  // руки
+  ctx.fillStyle=col;
+  if(sitting){const k=st==='working'&&!rm?1.6:0;ctx.fillRect(-9,-13+Math.sin(t*22+b.seed)*k,3,5);ctx.fillRect(6,-13+Math.cos(t*22+b.seed)*k,3,5);}
+  else if(b.celebrate>0){ctx.fillRect(-10,-20,3,6);ctx.fillRect(7,-20,3,6);}
+  else{ctx.fillRect(-8.5,-13+l*.6,2.5,6);ctx.fillRect(6,-13-l*.6,2.5,6);}
+  // корпус
+  rr(-6,-14,12,9.5,3);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(-3,-11,6,2);
+  // голова
+  ctx.fillStyle=col;rr(-7.5,-25.5,15,11.5,4);ctx.fill();
+  if(!sitting){rr(-5.5,-23.5,11,7.5,2.5);ctx.fillStyle='#121823';ctx.fill();
+    const blink=asleep||((t+b.seed)%4.2)<.13;const ex=moving?b.dir*1.1:0;ctx.fillStyle=st==='idle'?'#cfe7ff':SC[st];
+    ctx.fillRect(-3.6+ex,blink?-20.2:-21.6,2,blink?.8:3);ctx.fillRect(1.6+ex,blink?-20.2:-21.6,2,blink?.8:3);}
+  else{ctx.fillStyle='rgba(0,0,0,.16)';ctx.fillRect(-5,-22,10,2);}
+  // антенна
+  ctx.strokeStyle=col;ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(0,-25.5);ctx.lineTo(0,-29.5);ctx.stroke();
+  const ac=SC[st]||SC.idle;
+  if(st==='working'||st==='thinking'){ctx.fillStyle=ac;ctx.globalAlpha=(dim?.72:1)*(rm?.35:.25+.2*Math.sin(t*6+b.seed));ctx.beginPath();ctx.arc(0,-31,4.6,0,Math.PI*2);ctx.fill();ctx.globalAlpha=dim?.72:1;}
+  ctx.fillStyle=ac;ctx.beginPath();ctx.arc(0,-31,2.1,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+const bubbleMemo=new Map(); // текст -> обрезанный текст и ширина, чтобы не мерить каждый кадр
+function bubble(x,y,text,color){
+  ctx.font='10.5px ui-monospace,"Cascadia Mono",Consolas,monospace';
+  let m=bubbleMemo.get(text);
+  if(!m){let s=text;while(ctx.measureText(s).width>150&&s.length>4)s=s.slice(0,-2);if(s!==text)s=s.slice(0,-1)+'…';
+    m={s,w:ctx.measureText(s).width+12};if(bubbleMemo.size>500)bubbleMemo.clear();bubbleMemo.set(text,m);}
+  const s=m.s,w=m.w,bx=Math.max(4,Math.min(W-w-4,x-w/2)),by=y-18;
+  rr(bx,by,w,15,5);ctx.fillStyle='rgba(10,14,20,.92)';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x-3,by+15);ctx.lineTo(x,by+19);ctx.lineTo(x+3,by+15);ctx.fillStyle='rgba(10,14,20,.92)';ctx.fill();
+  ctx.fillStyle='#e7eaf0';ctx.textAlign='left';ctx.fillText(s,bx+6,by+11);
+}
+function toolOf(id){
+  if(demo){const d=demoState.get(id);return d&&d.tool?{text:d.tool,at:d.toolAt}:null;}
+  const a=agentMap.get(id);if(!a||!a.current||!a.current.tool)return null;
+  return{text:a.current.tool.tool+' '+a.current.tool.arg,at:feedTs.get(id)||0};
+}
+const talk=[];
+function draw(t){
+  ctx.setTransform(1,0,0,1,0,0);
+  if(!staticReady)buildStatic();
+  ctx.drawImage(bgCv,0,0);
+  ctx.setTransform(scale*DPR,0,0,scale*DPR,0,0);
+  drawLive(t);
+  for(const b of botList)drawDesk(b,t);
+  botList.sort((a,b)=>a.y-b.y); // почти отсортирован, сортировка дешёвая
+  for(const b of botList)drawBot(b,t);
+  talk.length=0;
+  for(const b of botList)if(b.atDesk&&b.state==='working'){const tl=toolOf(b.id);if(tl)talk.push({b,tl});}
+  talk.sort((a,b)=>b.tl.at-a.tl.at);
+  for(let i=0;i<Math.min(5,talk.length);i++){const{b,tl}=talk[i];bubble(b.desk.cx+18,b.desk.cy,tl.text,'rgba(61,220,151,.55)');}
+  for(const b of botList)if(b.atDesk&&b.state==='thinking'){const n=RM.matches?3:1+Math.floor(t*3+b.seed)%3;bubble(b.desk.cx+18,b.desk.cy,'•'.repeat(n).padEnd(3,' '),'rgba(169,156,255,.55)');}
+  // занятия в лаунже: кофе, болтовня, сон
+  const rm=RM.matches;
+  for(const b of botList){if(b.path.length||b.atDesk||b.state!=='idle')continue;
+    if(b.act==='coffee'){ctx.fillStyle='#d9dee8';rr(b.x+7,b.y-17,5,5,1);ctx.fill();ctx.strokeStyle='#d9dee8';ctx.lineWidth=1;ctx.beginPath();ctx.arc(b.x+12.5,b.y-14.5,1.6,-1.2,1.2);ctx.stroke();
+      if(!rm){ctx.fillStyle='rgba(255,255,255,.35)';for(let i=0;i<2;i++){const yy=(t*10+i*5+b.seed*3)%10;ctx.fillRect(b.x+8.5+i*2+Math.sin(t*4+i)*.8,b.y-19-yy,1.2,2);}}}
+    else if(b.act==='chat'){if(Math.floor(t*1.1+b.seed*2)%2===0)bubble(b.x,b.y-28,'···','rgba(255,255,255,.28)');}
+    else if(b.act==='sleep'){ctx.font='500 10px system-ui,"Segoe UI",sans-serif';ctx.textAlign='left';
+      for(let i=0;i<3;i++){const k=rm?i/3:((t*.6+i/3+b.seed)%1);ctx.fillStyle=`rgba(169,180,200,${.75*(1-k)})`;ctx.fillText('z',b.x+6+k*8,b.y-30-k*14);}}}
+  // подсказка, когда никто не работает
+  const resting=!!(!demo&&data&&!data.live&&!botList.some(b=>b.atDesk||b.goingDesk));
+  if(String(resting)!==restHint.dataset.on){restHint.dataset.on=resting;restHint.style.visibility=resting?'visible':'hidden';}
+  if(hover){ctx.font='500 11px system-ui,"Segoe UI",sans-serif';const n=short(hover.id),w=ctx.measureText(n).width+10;
+    rr(hover.x-w/2,hover.y+5,w,15,5);ctx.fillStyle='rgba(10,14,20,.9)';ctx.fill();ctx.fillStyle='#e7eaf0';ctx.textAlign='center';ctx.fillText(n,hover.x,hover.y+16);}
+}
+// Не больше ~30 кадров в секунду и ничего не рисуем, пока вкладка скрыта
+let last=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  if(document.hidden||!bots.size){last=now;return;}
+  if(now-last<32)return;
+  const dt=Math.min(.1,(now-last)/1000);last=now;update(dt);draw(now/1000);
+}
+function resize(){const cw=cv.clientWidth||W;scale=cw/W;cv.style.height=(H*scale)+'px';cv.width=Math.round(cw*DPR);cv.height=Math.round(H*scale*DPR);staticReady=false;}
+new ResizeObserver(resize).observe(cv);
+
+/* ---------- подсказка ---------- */
+cv.addEventListener('mousemove',e=>{
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/scale,y=(e.clientY-r.top)/scale;
+  let best=null,bd=18;bots.forEach(b=>{const d=Math.hypot(b.x-x,(b.y-12)-y);if(d<bd){bd=d;best=b;}});
+  hover=best;cv.style.cursor=best?'pointer':'default';
+  if(!best){tip.style.opacity=0;return;}
+  const a=best.a,st=best.state,tl=toolOf(best.id);
+  const label={idle:'гуляет',thinking:'думает',working:'работает',done:'закончил задачу'}[st];
+  let h='<b>'+esc(a.id)+'</b><br>'+esc(a.group)+' · <span style="color:'+(SC[st]||'#9aa3b2')+'">'+label+'</span>';
+  if(!demo&&a.current)h+='<br>«'+esc(a.current.desc)+'» · '+esc(a.current.project)+', начал '+ago(a.current.started);
+  if(tl&&st==='working')h+='<br>сейчас: <span style="font-family:var(--mono);color:#e7eaf0">'+esc(tl.text)+'</span>';
+  h+='<br>запусков: '+(a.runs||0)+(a.lastAt?', последний '+ago(a.lastAt):'')+(a.lastDesc&&!a.current?'<br>«'+esc(a.lastDesc)+'»':'');
+  tip.innerHTML=h;tip.style.opacity=1;
+  const sr=scene.getBoundingClientRect();let tx=e.clientX-sr.left+14,ty=e.clientY-sr.top+14;
+  if(tx+290>sr.width)tx=e.clientX-sr.left-290;tip.style.left=tx+'px';tip.style.top=ty+'px';
+});
+cv.addEventListener('mouseleave',()=>{hover=null;tip.style.opacity=0;});
+
+/* ---------- лента и статистика ---------- */
+const seen=new Set();let firstFeed=true,feedSig='';
+function renderFeed(items){
+  const feed=document.getElementById('feed');
+  const s=items.length+'|'+(items[0]?items[0].ts+items[0].agent+items[0].tool:'')+'|'+items.filter(f=>f.live).length;
+  if(s===feedSig&&!firstFeed)return; // лента не изменилась — не перестраиваем
+  feedSig=s;
+  if(!items.length){feed.innerHTML='<div class="empty">Пока нет вызовов инструментов.</div>';return;}
+  feed.innerHTML=items.map(f=>{const k=f.ts+f.agent+f.tool+f.arg,isNew=!firstFeed&&!seen.has(k);seen.add(k);
+    const hh=new Date(f.ts).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    return '<div class="fl'+(f.live?' live':'')+(isNew?' new':'')+'" title="'+esc(f.agent+' '+f.tool+' '+f.arg)+'">'+hh+' <span class="a">'+esc(short(f.agent))+'</span> <span class="t">'+esc(f.tool)+'</span> '+esc(f.arg)+'</div>';}).join('');
+  firstFeed=false;
+}
+function renderStats(){
+  if(!data)return;
+  const live=demo?[...demoState.values()].filter(s=>s.state==='working'||s.state==='thinking').length:data.live;
+  sLive.textContent=live;liveBox.className='stat'+(live?' hot':'');
+  sToday.textContent=data.runsToday;sTotal.textContent=data.totalRuns;sInst.textContent=data.agents.length;sMain.textContent=data.mainActive;
+  pulse.className='pulse'+(live?' on':'');
+  renderFeed(demo?demoFeed:data.feed);
+  renderA11y();
+}
+// Текстовая версия офиса для экранных чтецов: подпись сцены, список агентов и короткие объявления
+let a11ySig='',liveSig=null;
+const STATE_RU={idle:'свободен',thinking:'думает',working:'работает',done:'закончил задачу'};
+function renderA11y(){
+  if(!data)return;
+  const list=data.agents.map(a=>({a,st:stateOf(a.id)}));
+  const busy=list.filter(x=>x.st==='working'||x.st==='thinking');
+  const summary=(demo?'Демо. ':'')+'В офисе '+list.length+' агентов, работают сейчас '+busy.length+(busy.length?': '+busy.map(x=>short(x.a.id)).join(', '):'');
+  cv.setAttribute('aria-label',summary);
+  const ls=busy.map(x=>x.a.id+x.st).join(',');
+  if(liveSig!==null&&ls!==liveSig)srLive.textContent=summary;
+  liveSig=ls;
+  const sig=list.map(x=>x.a.id+x.st+x.a.runs).join(',');
+  if(sig===a11ySig)return;a11ySig=sig;
+  srList.innerHTML=list.map(({a,st})=>'<li>'+esc(a.id)+', '+esc(a.group)+': '+STATE_RU[st]+
+    (a.current&&!demo?', задача «'+esc(a.current.desc)+'»':'')+', запусков '+(a.runs||0)+(a.lastAt?', последний '+ago(a.lastAt):'')+'</li>').join('');
+}
+async function poll(){
+  try{const d=await(await fetch('state.json',{cache:'no-store'})).json();
+    data=d;agentMap=new Map(d.agents.map(a=>[a.id,a]));
+    const s=d.agents.map(a=>a.id+'|'+a.group).join(',');if(s!==sig){sig=s;layout(d.agents);}
+    else d.agents.forEach(a=>{const b=bots.get(a.id);if(b)b.a=a;});
+    feedTs=new Map();for(const f of d.feed)if(!feedTs.has(f.agent))feedTs.set(f.agent,Date.parse(f.ts));
+    clock.textContent='снимок от '+new Date(d.now).toLocaleDateString('ru-RU');renderStats();
+  }catch(e){clock.textContent='не удалось загрузить данные';}
+}
+
+/* ---------- демо ---------- */
+function demoTick(){
+  if(!demo||!data)return;const now=Date.now();
+  data.agents.forEach(a=>{const s=demoState.get(a.id)||{state:'idle'};
+    if(s.state==='idle'){if(Math.random()<.012){s.state='thinking';s.until=now+rnd(1500,4000);}}
+    else if(s.state==='thinking'){if(now>s.until){s.state='working';s.until=now+rnd(6000,16000);demoEvent(a,s,now);}}
+    else if(s.state==='working'){if(Math.random()<.25)demoEvent(a,s,now);if(now>s.until){s.state='done';s.until=now+3000;s.tool=null;}}
+    else if(s.state==='done'&&now>s.until)s.state='idle';
+    demoState.set(a.id,s);});
+  renderStats();
+}
+function demoEvent(a,s,now){const tool=pick(DEMO_TOOLS[a.group]||['Read']);
+  const arg=tool==='Bash'?pick(CMDS):tool==='WebFetch'?pick(['github.com','docs.anthropic.com','npmjs.com']):tool==='WebSearch'?pick(['seo trends 2026','react 19 docs']):pick(FILES);
+  s.tool=tool+' '+arg;s.toolAt=now;demoFeed.unshift({ts:new Date(now).toISOString(),agent:a.id,tool,arg,live:true});demoFeed.length=Math.min(demoFeed.length,40);}
+demoBtn.onclick=()=>{demo=!demo;demoBtn.classList.toggle('on',demo);demoBtn.setAttribute('aria-pressed',String(demo));demoBtn.textContent=demo?'Выключить демо':'Демо';
+  demoBadge.style.display=demo?'block':'none';feedTitle.textContent=demo?'Лента (демо)':'Что они делали на самом деле';
+  demoState.clear();demoFeed=[];firstFeed=true;
+  if(demo&&data){const ids=data.agents.map(a=>a.id).sort(()=>Math.random()-.5).slice(0,12);
+    ids.forEach(id=>demoState.set(id,{state:'thinking',until:Date.now()+rnd(300,3000)}));}
+  renderStats();};
+
+// Статичная версия для Netlify: один снимок данных и сразу включённое демо
+poll().then(()=>{if(data&&!demo)demoBtn.onclick();});setInterval(demoTick,700);requestAnimationFrame(frame);
+</script>
+</body>
+</html>
